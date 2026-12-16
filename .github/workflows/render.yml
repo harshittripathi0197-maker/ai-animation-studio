@@ -1,0 +1,236 @@
+name: Render Animation
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Project path under public/ (e.g. projects/demo-garden.json)"
+        required: true
+        default: "projects/demo-garden.json"
+      preset:
+        description: "Render preset"
+        type: choice
+        options: [preview, standard, high]
+        default: preview
+      fps:
+        description: "FPS override (0 = use the project fps)"
+        required: false
+        default: "0"
+      chunkSize:
+        description: "Frames per chunk"
+        required: false
+        default: "60"
+      audio:
+        description: "Optional audio file path under public/ (leave empty for silent video)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  plan:
+    name: Plan chunks
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      frames: ${{ steps.plan.outputs.frames }}
+      duration: ${{ steps.plan.outputs.duration }}
+      fps: ${{ steps.plan.outputs.fps }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compute frame ranges
+        id: plan
+        run: |
+          npm run plan:chunks -- --project "public/${{ inputs.project }}" \
+            --chunk-size "${{ inputs.chunkSize }}" --fps "${{ inputs.fps }}"
+
+  render:
+    name: Render chunk ${{ matrix.chunk }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Ensure FFmpeg
+        run: |
+          if ffmpeg -version >/dev/null 2>&1; then
+            ffmpeg -version | head -n 1
+          else
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Build studio
+        run: npm run build
+
+      - name: Verify WebGL2 (SwiftShader)
+        run: npm run verify:webgl
+
+      - name: Render frames ${{ matrix.start }}–${{ matrix.end }}
+        run: |
+          npm run render -- \
+            --project "${{ inputs.project }}" \
+            --preset "${{ inputs.preset }}" \
+            --fps "${{ inputs.fps }}" \
+            --start "${{ matrix.start }}" \
+            --end "${{ matrix.end }}" \
+            --chunk "${{ matrix.chunk }}" \
+            --out frames
+
+      - name: Keep per-chunk report
+        if: always()
+        run: |
+          if [ -f frames/chunk-report.json ]; then
+            cp frames/chunk-report.json "chunk-report-${{ matrix.chunk }}.json"
+          fi
+
+      - name: Upload frames
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frames-chunk-${{ matrix.chunk }}
+          path: |
+            frames/frame_*.png
+            chunk-report-${{ matrix.chunk }}.json
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload WebGL verification report
+        if: matrix.chunk == 0
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl-report
+          path: webgl-report.json
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs-chunk-${{ matrix.chunk }}
+          path: |
+            chunk-report-*.json
+            webgl-report.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+  assemble:
+    name: Encode and validate MP4
+    needs: [plan, render]
+    if: needs.render.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Ensure FFmpeg
+        run: |
+          if ffmpeg -version >/dev/null 2>&1; then
+            ffmpeg -version | head -n 1
+          else
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Download all chunk frames
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frames-chunk-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Encode MP4
+        run: |
+          mkdir -p out
+          AUDIO_ARGS=""
+          if [ -n "${{ inputs.audio }}" ] && [ -f "public/${{ inputs.audio }}" ]; then
+            AUDIO_ARGS="--audio public/${{ inputs.audio }}"
+          fi
+          npm run assemble -- \
+            --frames-dir artifacts/frames \
+            --fps "${{ needs.plan.outputs.fps }}" \
+            --expected "${{ needs.plan.outputs.frames }}" \
+            --out out/animation.mp4 \
+            --preview out/preview.png \
+            --report out/render-report.json $AUDIO_ARGS
+
+      - name: Collect reports
+        if: always()
+        run: |
+          mkdir -p out
+          cp -f chunk-report-*.json out/ 2>/dev/null || true
+          cp -f webgl-report.json out/ 2>/dev/null || true
+          ls -la out
+
+      - name: Upload render output
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-output
+          path: |
+            out/animation.mp4
+            out/preview.png
+            out/render-report.json
+            out/ffprobe.json
+            out/chunk-report-*.json
+            out/webgl-report.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Render summary"
+            echo ""
+            echo "- Project: \`${{ inputs.project }}\`"
+            echo "- Preset: \`${{ inputs.preset }}\`"
+            echo "- Frames: ${{ needs.plan.outputs.frames }} at ${{ needs.plan.outputs.fps }} fps"
+            echo "- Duration: ${{ needs.plan.outputs.duration }}s"
+            echo "- Chunks: ${{ needs.plan.outputs.matrix }}"
+            echo ""
+            if [ -f out/render-report.json ]; then
+              echo '```json'
+              cat out/render-report.json
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

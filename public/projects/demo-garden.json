@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-garden",
+  "title": "Pip Dances in the Garden",
+  "description": "Phase 1 verification project: one original stylised character, one garden, deterministic 24 fps preview render.",
+  "fps": 24,
+  "scenes": [
+    {
+      "id": "scene-1",
+      "title": "Garden dance",
+      "duration": 5,
+      "environment": { "id": "garden", "seed": 12 },
+      "lighting": { "preset": "nursery" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0.4],
+          "rotationY": 0,
+          "animation": { "clipId": "dance", "speed": 1, "loop": true },
+          "lookAt": [0, 1.5, 6],
+          "expression": { "emotion": "happy", "speaking": { "from": 1.5, "to": 3.2 } }
+        }
+      ],
+      "props": [
+        { "propId": "toyBall", "position": [1.15, 0, 0.95] },
+        { "propId": "flowerPot", "position": [-1.35, 0, 1.25] }
+      ],
+      "camera": [
+        {
+          "kind": "dolly",
+          "start": 0,
+          "duration": 5,
+          "from": { "position": [0, 2.7, 8.6], "target": [0, 1.0, 0], "fov": 42 },
+          "to": { "position": [0.85, 1.72, 4.4], "target": [0, 1.05, 0.3], "fov": 38 },
+          "easing": "smooth"
+        }
+      ],
+      "audio": []
+    }
+  ],
+  "meta": {
+    "generator": "manual@1",
+    "seed": 12,
+    "createdAt": "2026-12-16T00:00:00.000Z"
+  }
+}
