@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "id": "phase2-showcase",
+  "title": "Phase 2 Showcase — GLB cast, retargeting and lip-sync",
+  "description": "Three scenes proving the Phase 2 pipeline: morph-target lip-sync on a procedural character, shared clip retargeting onto an externally authored GLB skeleton, and an embedded GLB locomotion clip.",
+  "fps": 24,
+  "scenes": [
+    {
+      "id": "scene-pip-talk",
+      "title": "Pip speaks (morph targets + visemes)",
+      "duration": 4,
+      "environment": { "id": "garden", "seed": 12 },
+      "lighting": { "preset": "nursery" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0.4],
+          "rotationY": 0,
+          "animation": { "clipId": "wave", "speed": 1, "loop": true },
+          "lookAt": [0, 1.35, 6],
+          "expression": {
+            "emotion": "happy",
+            "dialogue": {
+              "text": "Hello! I am Pip. Welcome to the animation studio.",
+              "from": 0.35,
+              "to": 3.6
+            }
+          }
+        }
+      ],
+      "props": [
+        { "propId": "toyBall", "position": [1.15, 0, 0.95] },
+        { "propId": "flowerPot", "position": [-1.35, 0, 1.25] }
+      ],
+      "camera": [
+        {
+          "kind": "dolly",
+          "start": 0,
+          "duration": 4,
+          "from": { "position": [0, 2.55, 8.4], "target": [0, 1.02, 0], "fov": 42 },
+          "to": { "position": [0, 1.62, 4.35], "target": [0, 1.18, 0.25], "fov": 37 },
+          "easing": "smooth"
+        }
+      ],
+      "audio": []
+    },
+    {
+      "id": "scene-cesium-wave",
+      "title": "CesiumMan wave (retargeted shared clip)",
+      "duration": 4,
+      "environment": { "id": "room", "seed": 5 },
+      "lighting": { "preset": "indoorSoft" },
+      "characters": [
+        {
+          "characterId": "cesium",
+          "position": [0, 0, 0.2],
+          "rotationY": 0,
+          "animation": {
+            "clipId": "wave",
+            "speed": 0.95,
+            "loop": true,
+            "blendTo": { "clipId": "idle", "at": 2.1, "duration": 0.9 }
+          },
+          "lookAt": [0, 1.4, 6]
+        }
+      ],
+      "props": [
+        { "propId": "chair", "position": [-1.25, 0, -0.35], "rotationY": 0.4 },
+        { "propId": "table", "position": [1.3, 0, -0.2], "rotationY": -0.3 }
+      ],
+      "camera": [
+        {
+          "kind": "dolly",
+          "start": 0,
+          "duration": 4,
+          "from": { "position": [0, 1.95, 5.8], "target": [0, 1.02, 0], "fov": 40 },
+          "to": { "position": [0.55, 1.6, 4.0], "target": [0, 1.12, 0.1], "fov": 36 },
+          "easing": "smooth"
+        }
+      ],
+      "audio": []
+    },
+    {
+      "id": "scene-fox-walk",
+      "title": "Fox walks (embedded GLB clip)",
+      "duration": 4,
+      "environment": { "id": "meadow", "seed": 21 },
+      "lighting": { "preset": "daylight" },
+      "characters": [
+        {
+          "characterId": "fox",
+          "position": [0, 0, 0],
+          "rotationY": 0,
+          "animation": {
+            "clipId": "fox-walk",
+            "speed": 1,
+            "loop": true,
+            "layers": [
+              { "clipId": "fox-survey", "weight": 0.35, "from": 2.2, "to": 4, "fade": 0.6 }
+            ]
+          }
+        }
+      ],
+      "props": [{ "propId": "kite", "position": [1.6, 0, -0.6] }],
+      "camera": [
+        {
+          "kind": "track",
+          "start": 0,
+          "duration": 4,
+          "from": { "position": [2.0, 1.18, 3.9], "target": [0, 0.52, 0], "fov": 40 },
+          "to": { "position": [1.25, 0.98, 3.05], "target": [0, 0.55, 0], "fov": 36 },
+          "easing": "smooth"
+        }
+      ],
+      "audio": []
+    }
+  ],
+  "meta": {
+    "generator": "manual@1",
+    "seed": 12,
+    "createdAt": "2026-12-16T00:00:00.000Z"
+  }
+}

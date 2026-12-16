@@ -2,7 +2,7 @@
 
 An AI-controlled 3D animation studio built on **Three.js**, controlled from a phone, with **deterministic frame rendering on GitHub Actions** and MP4 delivery through workflow artifacts.
 
-> **Status: Phase 1 complete.** A five-second, 120-frame nursery scene renders from the cloud pipeline and validates as a playable H.264 MP4 — and two independent cloud renders of the same commit produce **byte-identical frames**. Later phases (GLB characters, broader environment/prop libraries, LLM director, full mobile production panel) are scaffolded but not claimed as finished.
+> **Status: Phase 1 complete, Phase 2 implemented.** Phase 1 proves the deterministic cloud pipeline: a five-second, 120-frame scene renders to a playable H.264 MP4, and two independent cloud renders of the same commit produce **byte-identical frames**. Phase 2 adds hash-verified GLB characters, bone-map retargeting, morph-target faces with viseme lip-sync, layered animation and a silhouette-based identity test. Later phases (environment/prop libraries, LLM director, full mobile production panel) remain open.
 
 **Verified runs**
 
@@ -32,8 +32,26 @@ An AI-controlled 3D animation studio built on **Three.js**, controlled from a ph
 | GitHub Actions chunked render → FFmpeg MP4 → artifact | ✅ working |
 | Mobile browser studio UI (scene / cast / camera / AI / render) | ✅ working |
 | Local render bridge (`gh` dispatch + status) | ✅ working |
-| GLB character import, facial morph targets, viseme lip-sync | ⛔ Phase 2 |
+| GLB characters with SHA-256 manifest verification | ✅ working |
+| Bone-map retargeting of shared clips onto GLB skeletons | ✅ working |
+| Morph-target mouth / eyelids / brows + text → viseme lip-sync | ✅ working |
+| Weighted animation layers (state machine) | ✅ working |
+| Identity triptych: one silhouette across three environments | ✅ working (CI job) |
 | Hosted LLM provider, dialogue/music assets, transitions | ⛔ Phase 4 |
+
+---
+
+## The cast
+
+| Character | Kind | Identity | Clips |
+| --- | --- | --- | --- |
+| Pip | procedural (`procedural-rig@1`) | own DNA manifest | 7 shared clips + morph-target face |
+| Lumi | procedural (`procedural-rig@1`) | own DNA manifest | 7 shared clips + morph-target face |
+| Fox | GLB (`glb@2`, hash-pinned) | `d97044e7…` | embedded `Survey`, `Walk`, `Run` |
+| CesiumMan | GLB (`glb@2`, hash-pinned) | `b7001eae…` | embedded walk + all shared humanoid clips retargeted |
+
+GLB models are CC-BY 4.0; attribution is in
+[`public/assets/ATTRIBUTION.md`](public/assets/ATTRIBUTION.md).
 
 ---
 
@@ -43,7 +61,7 @@ An AI-controlled 3D animation studio built on **Three.js**, controlled from a ph
 project JSON  ──►  Timeline  ──►  StudioEngine.seek(t)
                                    ├─ scene visibility
                                    ├─ AnimationDirector (AnimationMixer, explicit action.time)
-                                   ├─ facial rig (blink / emotion / speak)
+                                   ├─ facial rig (morph targets: visemes, blink, brows)
                                    ├─ CinematicCamera (keyframe evaluation)
                                    ├─ environment update (clouds, lamps)
                                    └─ lighting preset + exposure
@@ -62,6 +80,7 @@ Key design rules:
 2. **No unseeded randomness.** Every procedural placement comes from `RandomStream(seed)`.
 3. **Identity is immutable.** Characters are built from a DNA manifest; the identity hash is computed from that manifest and is checked when scenes are validated.
 4. **AI cannot bypass the engine.** A planner returns a `ProjectSpec` that must pass `validateProject()` and can only reference existing characters, clips, environments and shots.
+5. **External bytes are verified, not trusted.** Every GLB is fetched through `assets/manifest.json` (size + SHA-256) before `GLTFLoader` sees it; the character DNA pins the same digest. A changed file fails the build instead of quietly changing the cast.
 
 ### Source layout
 
@@ -70,9 +89,16 @@ src/
   engine/StudioEngine.ts     deterministic scene build + seek + render
   renderer (frame capture)   inside StudioEngine (renderFramePNG)
   characters/dna.ts          Character DNA manifests, identity/asset hashes
-  characters/rig.ts          procedural rig, face rig, materials
+  characters/rig.ts          procedural rig, morph-target face rig, materials
+  characters/glbCharacter.ts GLB instance: normalise, ground, embedded + retargeted clips
+  characters/build.ts        procedural / GLB dispatch
+  assets/manifest.ts         manifest fetch + SHA-256 verification (no trust on read)
+  assets/glb.ts              verified, cached GLTFLoader parse
+  assets/preload.ts          preload every GLB a project needs
   animation/clips.ts         reusable authored AnimationClips
-  animation/AnimationDirector.ts  timestamp-driven mixer + blending
+  animation/retarget.ts      rest-pose-compensated bone-map retargeting
+  animation/visemes.ts       deterministic text → phoneme track → mouth weights
+  animation/AnimationDirector.ts  timestamp-driven mixer, blend + weighted layers
   camera/CinematicCamera.ts  keyframe camera evaluation, shot library
   environments/index.ts      garden, meadow, bedroom
   props/library.ts           toy ball, chair, table, books, flower pot, kite
@@ -84,6 +110,8 @@ src/
   types/                     the single source of truth for project/scene data
 scripts/
   render-frames.ts           Playwright frame renderer (chunk aware)
+  hash-assets.ts             regenerates public/assets/manifest.json (--check in CI)
+  identity-check.ts          silhouette triptych test across three scenes
   plan-chunks.ts             frame range planning for the Actions matrix
   assemble.ts                frame ordering, FFmpeg encode, ffprobe validation
   verify-webgl.ts            WebGL2 context + readback verification
@@ -92,6 +120,7 @@ scripts/
 tests/
   engine.test.ts             determinism, camera, timeline, validation, director
   identity.test.ts           SHA-256 + character identity hashes
+  phase2.test.ts             retargeting math, morph face, visemes, asset manifest
   e2e/studio.spec.ts         browser smoke test (render mode + phone shell)
 ```
 
@@ -105,6 +134,7 @@ npm run dev          # http://127.0.0.1:5173  (phone browser can open this)
 npm test             # unit tests
 npm run typecheck
 npm run build
+npm run assets:hash  # regenerate public/assets/manifest.json after adding an asset
 ```
 
 Local tools that need a browser or ffmpeg:
@@ -123,13 +153,21 @@ npm run render -- --project projects/demo-garden.json --preset preview --out fra
 npm run assemble -- --frames-dir frames --fps 24 --expected 120 --out out/animation.mp4
 ```
 
+GLB assets need a WebGL2 implementation that actually rasterises. The phone can
+parse and build the scene but cannot draw it, so visual checks belong in CI:
+
+```bash
+npm run build
+npm run identity:check   # GitHub runner / SwiftShader only
+```
+
 ### Render in the cloud (the intended path)
 
 Either use the bridge from the studio UI, or dispatch directly:
 
 ```bash
 gh workflow run render.yml \
-  -f project=projects/demo-garden.json \
+  -f project=projects/phase2-showcase.json \
   -f preset=preview -f fps=24 -f chunkSize=60
 gh run watch
 ```
@@ -137,7 +175,7 @@ gh run watch
 The workflow:
 
 1. `plan` — computes frame count and chunk ranges from the project JSON.
-2. `render` — matrix job per chunk; installs Node, Playwright Chromium, FFmpeg; verifies WebGL2 with SwiftShader; renders only its frame range.
+2. `render` — matrix job per chunk; installs Node, Playwright Chromium, FFmpeg; verifies WebGL2 with SwiftShader; verifies the asset manifest; renders only its frame range.
 3. `assemble` — downloads all chunk artifacts, verifies every frame is present, encodes H.264, validates with ffprobe, uploads `render-output` (MP4 + preview PNG + reports).
 
 Chunking keeps one bad frame range from destroying a long render; each chunk uploads independently.
@@ -177,8 +215,15 @@ Default 24 fps; `fps=0` in workflow inputs means "use the project's fps".
     "characters": [{
       "characterId": "pip",
       "position": [0, 0, 0.4],
-      "animation": { "clipId": "dance", "loop": true },
-      "expression": { "emotion": "happy" }
+      "animation": {
+        "clipId": "wave",
+        "loop": true,
+        "layers": [{ "clipId": "idle", "weight": 0.3, "from": 2, "to": 4 }]
+      },
+      "expression": {
+        "emotion": "happy",
+        "dialogue": { "text": "Hello! I am Pip.", "from": 0.4, "to": 3.4 }
+      }
     }],
     "props": [{ "propId": "toyBall", "position": [1.15, 0, 0.95] }],
     "camera": [{
@@ -190,14 +235,21 @@ Default 24 fps; `fps=0` in workflow inputs means "use the project's fps".
 }
 ```
 
-Everything is validated before a scene is built. Unknown characters, clips, environments or materials are hard errors, never silent fallbacks.
+`dialogue` is turned into a timestamped phoneme track and sampled per frame; it
+needs a morph-target face (procedural characters). `layers` blends a second clip
+over the base with a fade window. Everything is validated before a scene is
+built; unknown characters, clips, environments or materials are hard errors,
+never silent fallbacks, and a shared clip is rejected on a GLB character that
+has no bone map to retarget it onto.
 
 ---
 
 ## Limitations (honest list)
 
-- **Character quality.** Characters are procedural, stylised, and built from primitives. This is a foundation for a production pipeline, not a sculpted/rigged character pack. GLB import is designed for but not implemented yet.
-- **No facial morph targets or viseme lip-sync** yet. The face rig does blink, emotion and an open/close mouth driven by the scene clock.
+- **Procedural character quality.** Pip and Lumi are stylised, built from primitives and share one rig. The bundled GLB characters are sample assets, not a character pack.
+- **Lip-sync is rule-based, not audio-aligned.** Text becomes phonemes by spelling rules fitted to the speaking window. There is no forced alignment against recorded audio, and GLB characters have no morph-target face, so only procedural characters speak.
+- **Retargeting is rotation-only and approximate.** Rest-pose compensation preserves each joint's world-space rotation, but translation/scale tracks (root motion, exact foot planting) are dropped and IK is not solved, so feet can slide. The bundled CesiumMan bone map covers 9 canonical joints, not hands or lower legs.
+- **The identity test needs real rasterisation.** It compares silhouettes and colour frames in Chromium on the runner; the phone can build the scene but cannot draw it.
 - **No audio assets shipped.** `assemble.ts` can mux an audio file (`--audio`) and the workflow exposes the input, but music/voice generation is a Phase 4 concern.
 - **Rendering is software (SwiftShader).** A 1080p frame takes seconds, not milliseconds. Phone never renders final output.
 - **Artifacts expire** (3 days for chunk frames, 14 days for the final output), and Actions minutes/storage are finite.
@@ -211,7 +263,7 @@ Everything is validated before a scene is built. Unknown characters, clips, envi
 
 ## Roadmap
 
-- **Phase 2** — GLB pipeline, permanent asset storage, morph targets, viseme lip-sync, animation state machine, asset hashing on files.
+- **Phase 2 ✅** — GLB pipeline, permanent asset storage, morph targets, viseme lip-sync, animation state machine, asset hashing on files.
 - **Phase 3** — environment/prop libraries, material presets, camera rigs and transitions, quality profiling on the runner.
 - **Phase 4** — hosted LLM director through a server-side proxy, richer scene planning, audio event planning.
 - **Phase 5** — full mobile production panel (projects, timeline editing, logs, artifact preview, download).

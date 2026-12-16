@@ -51,6 +51,20 @@ export interface CameraMove {
   easing?: EasingName;
 }
 
+export interface AnimationLayer {
+  clipId: string;
+  /** Peak weight of the layer in the blend (0–1). */
+  weight: number;
+  /** Fade-in start, seconds relative to the scene. Defaults to 0. */
+  from?: number;
+  /** Fade-out end, seconds relative to the scene. Defaults to the scene duration. */
+  to?: number;
+  /** Fade duration at each edge, seconds. Defaults to 0.35. */
+  fade?: number;
+  speed?: number;
+  offset?: number;
+}
+
 export interface AnimationRequest {
   clipId: string;
   speed?: number;
@@ -58,7 +72,11 @@ export interface AnimationRequest {
   loop?: boolean;
   /** Deterministic crossfade to a second clip. */
   blendTo?: { clipId: string; at: number; duration: number };
+  /** Weighted overlay layers (state machine) blended over the base clip. */
+  layers?: AnimationLayer[];
 }
+
+export type Emotion = 'neutral' | 'happy' | 'surprised' | 'sad';
 
 export interface CharacterPlacement {
   characterId: string;
@@ -69,9 +87,11 @@ export interface CharacterPlacement {
   /** Optional look-at target for head + eyes (deterministic every frame). */
   lookAt?: Vec3;
   expression?: {
-    emotion?: 'neutral' | 'happy' | 'surprised' | 'sad';
-    /** Mouth movement window, seconds relative to the scene start. */
+    emotion?: Emotion;
+    /** Mouth movement window, seconds relative to the scene start (no visemes). */
     speaking?: { from: number; to: number };
+    /** Scripted dialogue: builds a timestamped phoneme track inside the window. */
+    dialogue?: { text: string; from?: number; to?: number };
   };
 }
 

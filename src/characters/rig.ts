@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CharacterManifest } from './dna';
+import type { VisemeWeights } from '../animation/visemes';
 
 /**
  * Procedural character rig.
@@ -13,20 +14,28 @@ import type { CharacterManifest } from './dna';
  *                                             ├→ legL_upper → legL_lower → footL
  *                                             └→ legR_upper → legR_lower → footR
  *
- * The rig is intentionally stylised (toy-like proportions) and not a replacement
- * for a sculpted/rigged GLB character. GLB loading is a Phase 2 addition.
+ * Faces are morph-target driven: the mouth carries jawOpen / smile / pucker /
+ * press shapes, eyelids carry close, brows carry raise / furrow. Viseme weights
+ * from the dialogue track drive those morph influences directly.
  */
 
 export type Emotion = 'neutral' | 'happy' | 'surprised' | 'sad';
 
 export interface CharacterInstance {
   manifest: CharacterManifest;
+  kind: 'procedural' | 'glb';
   root: THREE.Group;
   mixer: THREE.AnimationMixer;
   joints: Record<string, THREE.Object3D>;
-  face: FaceRig;
+  /** Facial rig (procedural characters). GLB assets may have none. */
+  face?: FaceRig;
+  /** Clips shipped with the character, keyed by project clip id (GLB characters). */
+  embeddedClips?: Record<string, THREE.AnimationClip>;
   materials: THREE.Material[];
   geometries: THREE.BufferGeometry[];
+  /** World height after normalisation. */
+  height: number;
+  asset?: { path: string; sha256: string; bytes: number };
 }
 
 const geometryCache = new Map<string, THREE.BufferGeometry>();
@@ -48,6 +57,55 @@ function prepareMesh(mesh: THREE.Mesh, material: THREE.Material, castShadow = tr
   mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+interface MorphSpec {
+  name: string;
+  map: (x: number, y: number, z: number) => [number, number, number];
+}
+
+/**
+ * Build absolute morph targets from a base geometry.
+ * Morph normals are recomputed per target so lighting follows the deformation.
+ */
+function withMorphTargets(
+  base: THREE.BufferGeometry,
+  specs: MorphSpec[]
+): { geometry: THREE.BufferGeometry; dictionary: Record<string, number> } {
+  const geometry = base.clone();
+  const positions = geometry.attributes.position as THREE.BufferAttribute;
+  const positionMorphs: THREE.BufferAttribute[] = [];
+  const normalMorphs: THREE.BufferAttribute[] = [];
+
+  for (const spec of specs) {
+    const array = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) {
+      const [x, y, z] = spec.map(positions.getX(i), positions.getY(i), positions.getZ(i));
+      array[i * 3] = x;
+      array[i * 3 + 1] = y;
+      array[i * 3 + 2] = z;
+    }
+    const attribute = new THREE.Float32BufferAttribute(array, 3);
+    positionMorphs.push(attribute);
+
+    const normalGeometry = new THREE.BufferGeometry();
+    normalGeometry.setAttribute('position', attribute.clone());
+    if (geometry.index) normalGeometry.setIndex(geometry.index.clone());
+    normalGeometry.computeVertexNormals();
+    normalMorphs.push(normalGeometry.attributes.normal as THREE.BufferAttribute);
+  }
+
+  geometry.morphAttributes.position = positionMorphs;
+  geometry.morphAttributes.normal = normalMorphs;
+  geometry.morphTargetsRelative = false;
+
+  const dictionary: Record<string, number> = {};
+  specs.forEach((spec, index) => (dictionary[spec.name] = index));
+  return { geometry, dictionary };
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
 }
 
 export class FaceRig {
@@ -76,36 +134,78 @@ export class FaceRig {
     this.browBaseY = parts.brows.map((brow) => brow.position.y);
   }
 
+  private influence(mesh: THREE.Mesh, name: string, value: number): void {
+    const index = mesh.morphTargetDictionary?.[name];
+    if (index === undefined || !mesh.morphTargetInfluences) return;
+    mesh.morphTargetInfluences[index] = clamp01(value);
+  }
+
   /**
    * Fully deterministic, timestamp-driven face state.
-   * `talking` drives mouth open/close; `emotion` changes brow + mouth shape.
+   *
+   * `visemes` (from the dialogue track) wins when present; otherwise emotion and
+   * the legacy `talking` window drive the same morph targets.
    */
-  seek(t: number, options: { emotion: Emotion; talking: boolean; lookAt?: THREE.Vector3; head: THREE.Object3D }): void {
+  seek(
+    t: number,
+    options: {
+      emotion: Emotion;
+      talking: boolean;
+      visemes?: VisemeWeights;
+      lookAt?: THREE.Vector3;
+      head: THREE.Object3D;
+    }
+  ): void {
     // Blink every ~4.2s for ~0.12s, with a per-character phase offset.
     const period = 4.2;
-    const phase = ((t + this.blinkOffset) % period + period) % period;
+    const phase = (((t + this.blinkOffset) % period) + period) % period;
     const closed = phase < 0.12;
-    const lidScale = closed ? 1.02 : 0.03;
     this.eyelids.forEach((lid) => {
-      lid.scale.y = lidScale;
-      lid.visible = lidScale > 0.05;
+      this.influence(lid, 'close', closed ? 1 : 0);
     });
 
-    const browLift = options.emotion === 'surprised' ? 0.022 : options.emotion === 'sad' ? -0.012 : 0;
     this.brows.forEach((brow, index) => {
-      brow.position.y = this.browBaseY[index] + browLift;
+      this.influence(brow, 'raise', options.emotion === 'surprised' ? 1 : options.emotion === 'happy' ? 0.3 : 0);
+      this.influence(brow, 'furrow', options.emotion === 'sad' ? 1 : 0);
+      brow.position.y = this.browBaseY[index];
       brow.rotation.z = options.emotion === 'sad' ? (index === 0 ? 0.22 : -0.22) : 0;
     });
 
-    const talk = options.talking ? 0.5 + 0.5 * Math.sin(t * 13.2) : 0;
-    const smile = options.emotion === 'happy' ? 1 : options.emotion === 'sad' ? -1 : 0;
-    const open = options.emotion === 'surprised' ? 0.75 : talk * 0.8;
-    this.mouth.scale.set(1 + Math.abs(smile) * 0.25, 0.32 + open * 0.9, 1);
-    this.mouth.position.y = -0.112 + smile * 0.006;
-    this.mouth.rotation.z = smile * 0.02;
-    this.mouthInner.scale.copy(this.mouth.scale).multiplyScalar(0.62);
+    let jawOpen = 0;
+    let smile = 0;
+    let pucker = 0;
+    let press = 0;
+
+    const v = options.visemes;
+    if (v && Object.keys(v).length > 0) {
+      jawOpen = clamp01(
+        (v.AA ?? 0) * 0.95 +
+          (v.EE ?? 0) * 0.3 +
+          (v.IH ?? 0) * 0.25 +
+          (v.OH ?? 0) * 0.7 +
+          (v.OO ?? 0) * 0.15 +
+          (v.UH ?? 0) * 0.2 +
+          (v.L ?? 0) * 0.15
+      );
+      smile = clamp01((v.EE ?? 0) * 0.8 + (v.IH ?? 0) * 0.4 + (v.AA ?? 0) * 0.2);
+      pucker = clamp01((v.OO ?? 0) * 0.95 + (v.WQ ?? 0) * 0.9 + (v.OH ?? 0) * 0.3);
+      press = clamp01((v.MM ?? 0) * 1 + (v.FV ?? 0) * 0.5 + (v.TH ?? 0) * 0.25);
+    } else {
+      const talk = options.talking ? (0.5 + 0.5 * Math.sin(t * 13.2)) * 0.8 : 0;
+      jawOpen = options.emotion === 'surprised' ? 0.8 : talk;
+      smile = options.emotion === 'happy' ? 0.85 : 0;
+      press = options.emotion === 'sad' ? 0.55 : 0;
+    }
+
+    this.influence(this.mouth, 'jawOpen', jawOpen);
+    this.influence(this.mouth, 'smile', smile);
+    this.influence(this.mouth, 'pucker', pucker);
+    this.influence(this.mouth, 'press', press);
+
+    this.mouthInner.visible = jawOpen > 0.12;
+    this.mouthInner.scale.copy(this.mouth.scale).multiplyScalar(0.62 + jawOpen * 0.45);
     this.mouthInner.position.copy(this.mouth.position);
-    this.mouthInner.visible = open > 0.05;
+    this.mouthInner.position.y -= jawOpen * 0.012;
 
     if (options.lookAt) {
       const local = options.head.worldToLocal(options.lookAt.clone());
@@ -332,7 +432,17 @@ export function buildCharacter(manifest: CharacterManifest): CharacterInstance {
 
   const mixer = new THREE.AnimationMixer(root);
 
-  return { manifest, root, mixer, joints, face: face.rig, materials, geometries };
+  return {
+    manifest,
+    kind: 'procedural',
+    root,
+    mixer,
+    joints,
+    face: face.rig,
+    materials,
+    geometries,
+    height: p.height
+  };
 }
 
 function buildFace(
@@ -356,7 +466,10 @@ function buildFace(
   const eyeGeo = cached(`eyeWhite:${eyeRadius}`, () => new THREE.SphereGeometry(eyeRadius, 18, 14));
   const irisGeo = cached(`iris:${eyeRadius}`, () => new THREE.SphereGeometry(eyeRadius * 0.52, 16, 12));
   const glintGeo = cached(`glint:${eyeRadius}`, () => new THREE.SphereGeometry(eyeRadius * 0.16, 8, 8));
-  const lidGeo = cached(`lid:${eyeRadius}`, () => new THREE.SphereGeometry(eyeRadius * 1.05, 16, 12));
+
+  // Eyelid morph: at influence 1 the lid expands to cover the eye sphere.
+  const lidBase = new THREE.SphereGeometry(eyeRadius * 1.06, 20, 14);
+  const lidMorph = withMorphTargets(lidBase, [{ name: 'close', map: (x, y, z) => [x, y * 44, z] }]);
 
   for (const side of [-1, 1]) {
     const eye = new THREE.Group();
@@ -375,17 +488,25 @@ function buildFace(
     glint.position.set(eyeRadius * 0.24, eyeRadius * 0.26, eyeRadius * 1.02);
     eye.add(prepareMesh(glint, materials.eyeWhite, false));
 
-    // Eyelid only becomes visible while blinking.
-    const lid = new THREE.Mesh(lidGeo, materials.skin);
+    // Eyelid is a flattened sphere; the `close` morph expands it over the eye.
+    const lid = new THREE.Mesh(lidMorph.geometry, materials.skin);
     lid.position.z = eyeRadius * 0.05;
-    lid.visible = false;
+    lid.scale.y = 0.03;
+    lid.morphTargetDictionary = lidMorph.dictionary;
+    lid.morphTargetInfluences = [0];
     eye.add(prepareMesh(lid, materials.skin, false));
     eyelids.push(lid);
     eyeGroupNodes.push(eye);
 
-    const browGeo = cached(`brow:${headRadius}`, () => new THREE.BoxGeometry(headRadius * 0.24, headRadius * 0.055, headRadius * 0.06));
-    const brow = new THREE.Mesh(browGeo, materials.eyeDark);
+    const browBase = new THREE.BoxGeometry(headRadius * 0.24, headRadius * 0.055, headRadius * 0.06);
+    const browMorph = withMorphTargets(browBase, [
+      { name: 'raise', map: (x, y, z) => [x, y + headRadius * 0.07, z] },
+      { name: 'furrow', map: (x, y, z) => [x, y + (x < 0 ? -headRadius * 0.055 : headRadius * 0.02), z] }
+    ]);
+    const brow = new THREE.Mesh(browMorph.geometry, materials.eyeDark);
     brow.position.set(side * headRadius * 0.34, headRadius * 0.26, headRadius * 0.9);
+    brow.morphTargetDictionary = browMorph.dictionary;
+    brow.morphTargetInfluences = [0, 0];
     brow.rotation.z = side * -0.08;
     head.add(prepareMesh(brow, materials.eyeDark, false));
     brows.push(brow);
@@ -396,13 +517,28 @@ function buildFace(
   nose.position.set(0, -headRadius * 0.08, headRadius * 0.95);
   head.add(prepareMesh(nose, materials.skin, false));
 
-  const mouthGeo = cached(`mouth:${headRadius}`, () => new THREE.SphereGeometry(headRadius * 0.2, 18, 12));
-  const mouth = new THREE.Mesh(mouthGeo, materials.mouthMaterial);
+  // Mouth morphs: jawOpen, smile, pucker, press.
+  const mouthBase = new THREE.SphereGeometry(headRadius * 0.2, 24, 16);
+  const mouthMorph = withMorphTargets(mouthBase, [
+    {
+      name: 'jawOpen',
+      map: (x, y, z) => [x * 1.02, y < 0 ? y * 2.6 : y * 1.02, z + (y < 0 ? headRadius * 0.03 : 0)]
+    },
+    { name: 'smile', map: (x, y, z) => [x * 1.35, y * 0.75 + 0.008, z * 1.03] },
+    { name: 'pucker', map: (x, y, z) => [x * 0.5, y * 1.05, z * 1.35] },
+    { name: 'press', map: (x, y, z) => [x * 1.05, y * 0.28, z * 1.05] }
+  ]);
+  const mouth = new THREE.Mesh(mouthMorph.geometry, materials.mouthMaterial);
   mouth.position.set(0, -headRadius * 0.33, headRadius * 0.86);
   mouth.scale.set(0.9, 0.3, 0.35);
+  mouth.morphTargetDictionary = mouthMorph.dictionary;
+  mouth.morphTargetInfluences = [0, 0, 0, 0];
   head.add(prepareMesh(mouth, materials.mouthMaterial, false));
 
-  const mouthInner = new THREE.Mesh(mouthGeo, new THREE.MeshStandardMaterial({ color: 0x4a1f26, roughness: 0.9 }));
+  const mouthInner = new THREE.Mesh(
+    mouthMorph.geometry,
+    new THREE.MeshStandardMaterial({ color: 0x4a1f26, roughness: 0.9 })
+  );
   mouthInner.position.copy(mouth.position);
   mouthInner.visible = false;
   head.add(prepareMesh(mouthInner, mouthInner.material as THREE.Material, false));

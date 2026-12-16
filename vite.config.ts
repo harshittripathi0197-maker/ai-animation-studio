@@ -8,6 +8,9 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     sourcemap: false,
+    // Bundled JS/CSS go to dist/static, so public/assets (hash-verified GLB
+    // files served at assets/…) is never overwritten by hashed bundle names.
+    assetsDir: 'static',
     assetsInlineLimit: 0
   },
   test: {

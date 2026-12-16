@@ -17,3 +17,5 @@ playwright-report/
 render-report.json
 webgl-report.json
 !docs/media/*.mp4
+identity-report.json
+identity-frames/

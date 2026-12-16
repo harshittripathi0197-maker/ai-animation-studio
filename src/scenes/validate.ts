@@ -41,7 +41,25 @@ export function validateProject(input: unknown): ValidationResult {
   if (!isFiniteNumber(project.fps) || project.fps < 1 || project.fps > 120) errors.push('fps must be between 1 and 120');
   if (!Array.isArray(project.scenes) || project.scenes.length === 0) errors.push('scenes must be a non-empty array');
 
-  const clipIds = new Set(CLIP_DEFINITIONS.map((clip) => clip.id));
+  const sharedClipIds = new Set(CLIP_DEFINITIONS.map((clip) => clip.id));
+
+  /**
+   * Clips a given character can actually play.
+   *
+   * Procedural rigs share the joint naming convention, and GLB characters only
+   * receive shared clips when they declare a bone map (the retargeter needs one).
+   * Anything else must come from the GLB itself.
+   */
+  const clipsFor = (characterId: string): Set<string> => {
+    const dna = CHARACTER_DNA[characterId];
+    const allowed = new Set<string>();
+    if (!dna) return new Set(sharedClipIds);
+    if (dna.model.kind === 'procedural' || dna.model.boneMap) {
+      sharedClipIds.forEach((id) => allowed.add(id));
+    }
+    Object.keys(dna.model.embeddedClips ?? {}).forEach((id) => allowed.add(id));
+    return allowed;
+  };
 
   (project.scenes ?? []).forEach((scene, sceneIndex) => {
     const prefix = `scenes[${sceneIndex}]`;
@@ -72,17 +90,77 @@ export function validateProject(input: unknown): ValidationResult {
           errors.push(`${charPrefix} is empty`);
           return;
         }
-        if (!(character.characterId in CHARACTER_DNA)) {
-          errors.push(`${charPrefix}.characterId "${character.characterId}" is not a known character`);
+        const characterId = character.characterId;
+        const known = characterId in CHARACTER_DNA;
+        if (!known) {
+          errors.push(`${charPrefix}.characterId "${characterId}" is not a known character`);
         }
         if (!isVec3(character.position)) errors.push(`${charPrefix}.position must be a Vec3`);
         if (character.lookAt && !isVec3(character.lookAt)) errors.push(`${charPrefix}.lookAt must be a Vec3`);
-        if (!character.animation || !clipIds.has(character.animation.clipId)) {
-          errors.push(`${charPrefix}.animation.clipId must be one of ${[...clipIds].join(', ')}`);
+
+        const allowed = known ? clipsFor(characterId) : sharedClipIds;
+        const clipList = [...allowed].join(', ');
+        if (!character.animation || !allowed.has(character.animation.clipId)) {
+          errors.push(`${charPrefix}.animation.clipId "${character.animation?.clipId}" is not available on "${characterId}" (allowed: ${clipList})`);
+        }
+        if (character.animation && character.animation.speed !== undefined && !(isFiniteNumber(character.animation.speed) && character.animation.speed > 0)) {
+          errors.push(`${charPrefix}.animation.speed must be > 0`);
         }
         const blend = character.animation?.blendTo;
-        if (blend && !clipIds.has(blend.clipId)) {
-          errors.push(`${charPrefix}.animation.blendTo.clipId must be one of ${[...clipIds].join(', ')}`);
+        if (blend && !allowed.has(blend.clipId)) {
+          errors.push(`${charPrefix}.animation.blendTo.clipId must be available on "${characterId}" (allowed: ${clipList})`);
+        }
+        if (blend && (!isFiniteNumber(blend.at) || !isFiniteNumber(blend.duration))) {
+          errors.push(`${charPrefix}.animation.blendTo must have numeric at/duration`);
+        }
+
+        const layers = character.animation?.layers;
+        if (layers !== undefined && !Array.isArray(layers)) {
+          errors.push(`${charPrefix}.animation.layers must be an array`);
+        } else {
+          (layers ?? []).forEach((layer, layerIndex) => {
+            const layerPrefix = `${charPrefix}.animation.layers[${layerIndex}]`;
+            if (!layer || !allowed.has(layer.clipId)) {
+              errors.push(`${layerPrefix}.clipId must be available on "${characterId}" (allowed: ${clipList})`);
+            }
+            if (!isFiniteNumber(layer?.weight) || layer.weight < 0 || layer.weight > 1) {
+              errors.push(`${layerPrefix}.weight must be between 0 and 1`);
+            }
+            if (layer?.from !== undefined && !isFiniteNumber(layer.from)) errors.push(`${layerPrefix}.from must be a number`);
+            if (layer?.to !== undefined && !isFiniteNumber(layer.to)) errors.push(`${layerPrefix}.to must be a number`);
+          });
+        }
+
+        const expression = character.expression;
+        if (expression) {
+          const emotions = ['neutral', 'happy', 'surprised', 'sad'];
+          if (expression.emotion && !emotions.includes(expression.emotion)) {
+            errors.push(`${charPrefix}.expression.emotion must be one of ${emotions.join(', ')}`);
+          }
+          const dialogue = expression.dialogue;
+          if (dialogue) {
+            if (typeof dialogue.text !== 'string' || dialogue.text.trim().length === 0) {
+              errors.push(`${charPrefix}.expression.dialogue.text must be a non-empty string`);
+            }
+            if (dialogue.from !== undefined && !isFiniteNumber(dialogue.from)) {
+              errors.push(`${charPrefix}.expression.dialogue.from must be a number`);
+            }
+            if (dialogue.to !== undefined && !isFiniteNumber(dialogue.to)) {
+              errors.push(`${charPrefix}.expression.dialogue.to must be a number`);
+            }
+            if (
+              dialogue.from !== undefined &&
+              dialogue.to !== undefined &&
+              isFiniteNumber(dialogue.from) &&
+              isFiniteNumber(dialogue.to) &&
+              dialogue.to <= dialogue.from
+            ) {
+              errors.push(`${charPrefix}.expression.dialogue.to must be greater than from`);
+            }
+          }
+          if (expression.speaking && (!isFiniteNumber(expression.speaking.from) || !isFiniteNumber(expression.speaking.to))) {
+            errors.push(`${charPrefix}.expression.speaking requires numeric from/to`);
+          }
         }
       });
     }

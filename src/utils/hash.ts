@@ -1,5 +1,5 @@
 /**
- * Dependency-free, synchronous SHA-256.
+ * Dependency-free SHA-256.
  *
  * Used for character asset fingerprints. It is synchronous on purpose: the same
  * code path must produce the same digest in the browser, in Node tests and in the
@@ -19,8 +19,11 @@ const K = new Uint32Array([
 
 const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
 
-export function sha256Hex(input: string): string {
-  const bytes = new TextEncoder().encode(input);
+/**
+ * Hash an arbitrary byte sequence. The bytes are copied into a 64-byte aligned
+ * buffer with SHA-256 padding, then compressed. Strings go through UTF-8 first.
+ */
+export function sha256HexBytes(bytes: Uint8Array): string {
   const bitLength = bytes.length * 8;
 
   // Padded length: message + 0x80 + zeros + 8-byte length, multiple of 64.
@@ -29,7 +32,7 @@ export function sha256Hex(input: string): string {
   buffer.set(bytes, 0);
   buffer[bytes.length] = 0x80;
   const view = new DataView(buffer.buffer);
-  // 64-bit big-endian length; JS strings here are far below 2^32 bits.
+  // 64-bit big-endian length; assets here are far below 2^32 bits.
   view.setUint32(buffer.length - 4, bitLength >>> 0, false);
   view.setUint32(buffer.length - 8, Math.floor(bitLength / 0x100000000), false);
 
@@ -80,6 +83,10 @@ export function sha256Hex(input: string): string {
   }
 
   return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+export function sha256Hex(input: string): string {
+  return sha256HexBytes(new TextEncoder().encode(input));
 }
 
 /** JSON.stringify with sorted object keys, so hashes are stable across machines. */

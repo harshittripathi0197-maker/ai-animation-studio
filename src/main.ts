@@ -1,7 +1,8 @@
 import './ui/styles.css';
 import type { ProjectSpec } from './types';
 import { assertValidProject } from './scenes/validate';
-import { DEFAULT_QUALITY, RESOLUTIONS, StudioEngine } from './engine/StudioEngine';
+import { DEFAULT_QUALITY, RESOLUTIONS, StudioEngine, type CharacterReport } from './engine/StudioEngine';
+import { preloadProjectAssets } from './assets/preload';
 import { bootStudio } from './ui/app';
 
 declare global {
@@ -30,9 +31,13 @@ interface StudioRenderApi {
   width: number;
   height: number;
   gl: GlInfo;
+  scenes: { id: string; start: number; duration: number }[];
+  characters: CharacterReport[];
   seek(time: number): void;
   renderFrameDataURL(time: number): string;
   renderFramePNG(frameIndex: number): string;
+  renderSilhouetteDataURL(time: number): string;
+  renderSilhouettePNG(frameIndex: number): string;
 }
 
 function readGlInfo(canvas: HTMLCanvasElement): GlInfo {
@@ -76,6 +81,16 @@ async function bootRenderMode(params: URLSearchParams): Promise<void> {
   const project = await loadProject(params.get('project') ?? 'projects/demo-garden.json');
   const fps = Math.round(numericParam(params, 'fps', project.fps));
 
+  // GLB characters are hash-verified and parsed before the synchronous build.
+  const assets = await preloadProjectAssets(project);
+  if (assets.length > 0) {
+    console.log(
+      `[render] verified assets: ${assets
+        .map((asset) => `${asset.path} (${asset.sha256.slice(0, 12)}…)`)
+        .join(', ')}`
+    );
+  }
+
   const canvas = document.createElement('canvas');
   canvas.id = 'render-canvas';
   canvas.style.width = `${width}px`;
@@ -105,6 +120,12 @@ async function bootRenderMode(params: URLSearchParams): Promise<void> {
     width,
     height,
     gl,
+    scenes: engine.timeline.scenes.map((entry) => ({
+      id: entry.scene.id,
+      start: entry.start,
+      duration: entry.scene.duration
+    })),
+    characters: engine.characterReport(),
     seek(time: number) {
       engine.seek(time);
       engine.render();
@@ -114,13 +135,21 @@ async function bootRenderMode(params: URLSearchParams): Promise<void> {
     },
     renderFramePNG(frameIndex: number) {
       return engine.renderFramePNG(frameIndex, fps);
+    },
+    renderSilhouetteDataURL(time: number) {
+      return engine.renderSilhouetteDataURL(time);
+    },
+    renderSilhouettePNG(frameIndex: number) {
+      return engine.renderSilhouettePNG(frameIndex, fps);
     }
   };
 
   window.__studio = api;
   window.__studioReady = true;
   console.log(
-    `[render] ready project=${project.id} ${width}x${height} fps=${fps} frames=${api.frameCount} gl="${gl.renderer}"`
+    `[render] ready project=${project.id} ${width}x${height} fps=${fps} frames=${api.frameCount} ` +
+      `characters=[${api.characters.map((character) => `${character.id}:${character.kind}`).join(', ')}] ` +
+      `gl="${gl.renderer}"`
   );
 }
 

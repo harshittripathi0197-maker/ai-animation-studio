@@ -3,9 +3,10 @@ import type { ProjectSpec, SceneSpec, TimelineState } from '../types';
 import { Timeline } from '../timeline/Timeline';
 import { buildEnvironment, type EnvironmentInstance } from '../environments';
 import { applyLighting, LIGHTING_PRESETS } from '../lighting/presets';
-import { buildCharacter, type CharacterInstance } from '../characters/rig';
+import { buildCharacterInstance } from '../characters/build';
 import { getManifest } from '../characters/dna';
 import { AnimationDirector } from '../animation/AnimationDirector';
+import { buildPhonemeTrack, sampleVisemes, type Phoneme } from '../animation/visemes';
 import { placeProp } from '../props/library';
 import { evaluateCamera, SHOT_LIBRARY } from '../camera/CinematicCamera';
 
@@ -19,7 +20,8 @@ export interface QualitySettings {
 interface CharacterRig {
   placementIndex: number;
   director: AnimationDirector;
-  instance: CharacterInstance;
+  instance: ReturnType<typeof buildCharacterInstance>;
+  phonemeTrack: Phoneme[] | null;
 }
 
 interface SceneRig {
@@ -36,6 +38,15 @@ export interface EngineOptions {
   height: number;
   quality: QualitySettings;
   canvas?: HTMLCanvasElement;
+}
+
+export interface CharacterReport {
+  id: string;
+  kind: 'procedural' | 'glb';
+  identityHash: string;
+  assetHash: string;
+  assetPath?: string;
+  clips: string[];
 }
 
 /**
@@ -81,6 +92,8 @@ export class StudioEngine {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, this.width / this.height, 0.05, 260);
+    // Layer 1 is reserved for characters so a silhouette can be rendered in isolation.
+    this.camera.layers.enable(1);
 
     this.sceneRigs = options.project.scenes.map((spec) =>
       this.buildScene(spec, options.quality.shadowMapSize)
@@ -106,13 +119,26 @@ export class StudioEngine {
 
     const characters: CharacterRig[] = spec.characters.map((placement, placementIndex) => {
       const manifest = getManifest(placement.characterId);
-      const instance = buildCharacter(manifest);
+      const instance = buildCharacterInstance(manifest);
       instance.root.position.set(...placement.position);
       instance.root.rotation.y = placement.rotationY ?? 0;
       instance.root.scale.setScalar(placement.scale ?? 1);
+      instance.root.traverse((child) => {
+        if (child instanceof THREE.Mesh) child.layers.enable(1);
+      });
       group.add(instance.root);
-      const director = new AnimationDirector(instance, placement.animation);
-      return { placementIndex, director, instance };
+
+      const dialogue = placement.expression?.dialogue;
+      const phonemeTrack = dialogue
+        ? buildPhonemeTrack(
+            dialogue.text,
+            dialogue.from ?? 0,
+            dialogue.to ?? spec.duration
+          )
+        : null;
+
+      const director = new AnimationDirector(instance, placement.animation, spec.duration);
+      return { placementIndex, director, instance, phonemeTrack };
     });
 
     spec.props.forEach((prop) => {
@@ -142,17 +168,22 @@ export class StudioEngine {
     // 2. World matrices are needed before look-at / facial work.
     this.scene.updateMatrixWorld(true);
 
-    // 3. Facial animation is separate from the body and layered on top.
+    // 3. Facial animation (morph targets + visemes) is layered on top.
     rig.characters.forEach((characterRig) => {
       const placement = placementList[characterRig.placementIndex];
       const expression = placement.expression;
       const speaking = expression?.speaking;
       const talking = speaking ? state.localTime >= speaking.from && state.localTime <= speaking.to : false;
-      characterRig.instance.face.seek(state.localTime, {
+      const visemes = characterRig.phonemeTrack
+        ? sampleVisemes(characterRig.phonemeTrack, state.localTime)
+        : undefined;
+      const head = characterRig.instance.joints.head;
+      characterRig.instance.face?.seek(state.localTime, {
         emotion: expression?.emotion ?? 'neutral',
         talking,
+        visemes,
         lookAt: placement.lookAt ? new THREE.Vector3(...placement.lookAt) : undefined,
-        head: characterRig.instance.joints.head
+        head: head ?? characterRig.instance.root
       });
     });
 
@@ -191,6 +222,71 @@ export class StudioEngine {
   /** Frame-accurate helper: frame N is rendered at exactly N / fps. */
   renderFramePNG(frameIndex: number, fps: number): string {
     return this.renderFrameDataURL(frameIndex / fps);
+  }
+
+  /**
+   * Render only character meshes as a white-on-black matte.
+   *
+   * Used by the identity test: the same character in different scenes must
+   * produce the same silhouette at the same local time, proving the rig and pose
+   * are independent of the environment.
+   */
+  renderSilhouetteDataURL(time: number): string {
+    this.seek(time);
+
+    const previousBackground = this.scene.background;
+    const previousFog = this.scene.fog;
+    const previousOverride = this.scene.overrideMaterial;
+    const previousLayers = this.camera.layers.mask;
+    const previousClear = new THREE.Color();
+    this.renderer.getClearColor(previousClear);
+    const previousClearAlpha = this.renderer.getClearAlpha();
+
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    this.scene.background = new THREE.Color(0x000000);
+    this.scene.fog = null;
+    this.scene.overrideMaterial = white;
+    this.camera.layers.set(1);
+    this.renderer.setClearColor(0x000000, 1);
+    this.renderer.render(this.scene, this.camera);
+    const dataUrl = this.renderer.domElement.toDataURL('image/png');
+
+    this.scene.background = previousBackground;
+    this.scene.fog = previousFog;
+    this.scene.overrideMaterial = previousOverride;
+    this.camera.layers.mask = previousLayers;
+    this.renderer.setClearColor(previousClear, previousClearAlpha);
+    white.dispose();
+
+    return dataUrl;
+  }
+
+  renderSilhouettePNG(frameIndex: number, fps: number): string {
+    return this.renderSilhouetteDataURL(frameIndex / fps);
+  }
+
+  /** Manifest-level report used by the renderer and the identity check. */
+  characterReport(): CharacterReport[] {
+    const seen = new Map<string, CharacterReport>();
+    for (const scene of this.project.scenes) {
+      for (const placement of scene.characters) {
+        if (seen.has(placement.characterId)) continue;
+        const manifest = getManifest(placement.characterId);
+        seen.set(placement.characterId, {
+          id: manifest.id,
+          kind: manifest.model.kind,
+          identityHash: manifest.identityHash,
+          assetHash: manifest.assetHash,
+          assetPath: manifest.model.glbPath,
+          clips: [
+            ...Object.keys(manifest.model.embeddedClips ?? {}),
+            ...(manifest.model.boneMap ? ['(shared humanoid clips retargeted)'] : [])
+          ]
+        });
+      }
+    }
+    return [...seen.values()];
   }
 
   get elapsed(): number {

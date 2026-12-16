@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "identity-triptych",
+  "title": "Identity Triptych — same character, three worlds",
+  "description": "The same character, placement, clip and camera in three different environments. The silhouette at the same local time must be pixel-identical; the colour frames must not be.",
+  "fps": 24,
+  "scenes": [
+    {
+      "id": "triptych-garden",
+      "title": "Pip in the garden",
+      "duration": 2,
+      "environment": { "id": "garden", "seed": 3 },
+      "lighting": { "preset": "nursery" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0],
+          "rotationY": 0,
+          "animation": { "clipId": "idle", "loop": true, "offset": 0.5 },
+          "expression": { "emotion": "happy" }
+        }
+      ],
+      "props": [],
+      "camera": [
+        {
+          "kind": "static",
+          "start": 0,
+          "duration": 2,
+          "from": { "position": [0, 1.62, 4.6], "target": [0, 1.06, 0], "fov": 38 }
+        }
+      ],
+      "audio": []
+    },
+    {
+      "id": "triptych-room",
+      "title": "Pip in the bedroom",
+      "duration": 2,
+      "environment": { "id": "room", "seed": 9 },
+      "lighting": { "preset": "indoorSoft" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0],
+          "rotationY": 0,
+          "animation": { "clipId": "idle", "loop": true, "offset": 0.5 },
+          "expression": { "emotion": "happy" }
+        }
+      ],
+      "props": [],
+      "camera": [
+        {
+          "kind": "static",
+          "start": 0,
+          "duration": 2,
+          "from": { "position": [0, 1.62, 4.6], "target": [0, 1.06, 0], "fov": 38 }
+        }
+      ],
+      "audio": []
+    },
+    {
+      "id": "triptych-meadow",
+      "title": "Pip in the meadow",
+      "duration": 2,
+      "environment": { "id": "meadow", "seed": 17 },
+      "lighting": { "preset": "sunset" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0],
+          "rotationY": 0,
+          "animation": { "clipId": "idle", "loop": true, "offset": 0.5 },
+          "expression": { "emotion": "happy" }
+        }
+      ],
+      "props": [],
+      "camera": [
+        {
+          "kind": "static",
+          "start": 0,
+          "duration": 2,
+          "from": { "position": [0, 1.62, 4.6], "target": [0, 1.06, 0], "fov": 38 }
+        }
+      ],
+      "audio": []
+    }
+  ],
+  "meta": {
+    "generator": "manual@1",
+    "seed": 3,
+    "createdAt": "2026-12-16T00:00:00.000Z"
+  }
+}

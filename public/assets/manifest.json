@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/hash-assets.ts",
+  "assets": [
+    {
+      "path": "assets/characters/cesium-man/CesiumMan.glb",
+      "bytes": 438044,
+      "sha256": "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9",
+      "license": "CC-BY 4.0",
+      "source": "CesiumMan sample model, Khronos glTF Sample Assets (Cesium)."
+    },
+    {
+      "path": "assets/characters/fox/Fox.glb",
+      "bytes": 162852,
+      "sha256": "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7",
+      "license": "CC-BY 4.0",
+      "source": "Model by PixelMannen, rigged and animated by @tomkranis, export fixes by @AsoboStudio and @scurest (Khronos glTF Sample Assets)."
+    }
+  ]
+}

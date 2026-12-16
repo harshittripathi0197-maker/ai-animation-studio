@@ -16,7 +16,9 @@
     "render": "tsx scripts/render-frames.ts",
     "plan:chunks": "tsx scripts/plan-chunks.ts",
     "assemble": "tsx scripts/assemble.ts",
-    "bridge": "tsx scripts/bridge.ts"
+    "bridge": "tsx scripts/bridge.ts",
+    "assets:hash": "tsx scripts/hash-assets.ts",
+    "identity:check": "tsx scripts/identity-check.ts"
   },
   "dependencies": {
     "three": "0.187.0"

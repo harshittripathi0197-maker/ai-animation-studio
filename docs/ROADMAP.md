@@ -13,7 +13,7 @@ Each phase must leave `main` in a working state: typecheck, build, unit tests an
 - 5 s / 120 frame / 24 fps preview render produced and verified.
 - Mobile browser UI and `gh`-backed render bridge.
 
-## Phase 2 — Character and animation production system
+## Phase 2 — Character and animation production system ✅
 
 Acceptance criteria:
 
@@ -49,7 +49,9 @@ Acceptance criteria:
 
 ## Known technical debt
 
-- Character geometry is primitive-based; geometry cache is process-wide and never evicted.
-- Faces are not skinned — expressions are transform-based, not morph targets.
+- Procedural character geometry is primitive-based; geometry cache is process-wide and never evicted.
+- Retargeting is rotation-only: translation tracks (root motion, foot planting) are dropped and IK is not solved.
+- The phoneme track is rule-based from text; there is no audio forced alignment yet.
+- GLB characters have no facial morph targets, so dialogue is procedural-character only.
 - Frame transfer uses PNG data URLs, which is fine at preview size and becomes the next bottleneck at 1080p/long durations.
 - `assemble.ts` re-encodes every frame copy; incremental chunk assembly is a future optimisation.

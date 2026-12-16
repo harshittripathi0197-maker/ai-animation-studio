@@ -1,10 +1,11 @@
 import type { EnvironmentId, LightingPresetId, ProjectSpec, ResolutionPresetId } from '../types';
 import { StudioEngine, RESOLUTIONS, type QualitySettings } from '../engine/StudioEngine';
 import { LIGHTING_PRESETS } from '../lighting/presets';
-import { listCharacters } from '../characters/dna';
+import { CHARACTER_DNA, listCharacters } from '../characters/dna';
 import { listClips } from '../animation/clips';
 import { createPlanner } from '../ai/director';
 import { validateProject } from '../scenes/validate';
+import { preloadProjectAssets } from '../assets/preload';
 import { SHOT_LIBRARY } from '../camera/CinematicCamera';
 
 const BRIDGE_URL = (import.meta.env.VITE_BRIDGE_URL as string | undefined) ?? 'http://127.0.0.1:8787';
@@ -37,6 +38,23 @@ function el<T extends HTMLElement>(selector: string): T {
 
 function option(value: string, label: string, selected = false): string {
   return `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
+}
+
+/**
+ * Clip ids a character can play: the shared library for procedural rigs and for
+ * GLB characters with a bone map (retargeting), plus the clips inside its GLB.
+ */
+function clipsForCharacter(characterId: string): { id: string; label: string }[] {
+  const model = CHARACTER_DNA[characterId]?.model;
+  const shared =
+    model && (model.kind === 'procedural' || model.boneMap)
+      ? listClips().map((clip) => ({ id: clip.id, label: `${clip.label} · ${clip.duration}s` }))
+      : [];
+  const embedded = Object.keys(model?.embeddedClips ?? {}).map((id) => ({
+    id,
+    label: `${id} · GLB clip`
+  }));
+  return [...shared, ...embedded];
 }
 
 export async function bootStudio(options: StudioOptions): Promise<void> {
@@ -88,18 +106,34 @@ export async function bootStudio(options: StudioOptions): Promise<void> {
           </select>
         </label>
         <label class="field">
-          <span>Animation clip</span>
-          <select id="clip">
-            ${listClips()
-              .map((clip) => option(clip.id, `${clip.label} · ${clip.duration}s`, clip.id === 'dance'))
+          <span>Character</span>
+          <select id="character">
+            ${listCharacters()
+              .map((character) => option(character.id, `${character.name} · ${character.kind}`, character.id === 'pip'))
               .join('')}
           </select>
         </label>
+        <label class="field">
+          <span>Animation clip</span>
+          <select id="clip">
+            ${clipsForCharacter('pip')
+              .map((clip) => option(clip.id, clip.label, clip.id === 'dance'))
+              .join('')}
+          </select>
+        </label>
+        <label class="field">
+          <span>Lip-sync line (empty = off)</span>
+          <input id="dialogue" type="text" value="" placeholder="Hello! Welcome to the studio." />
+        </label>
+        <div class="row">
+          <button id="apply-dialogue" class="primary">Speak line</button>
+          <button id="clear-dialogue">Clear line</button>
+        </div>
         <div class="row">
           <button id="export">Download project JSON</button>
           <button id="reset">Reset scene</button>
         </div>
-        <p class="hint">Changes rebuild the deterministic scene immediately.</p>
+        <p class="hint">Viseme lip-sync is generated from the line text and fitted to the scene duration. GLB characters play their embedded clips; humanoid GLBs also receive retargeted shared clips.</p>
       </section>
 
       <section class="panel" data-panel="cast">
@@ -195,7 +229,15 @@ export async function bootStudio(options: StudioOptions): Promise<void> {
     renderSummary.textContent = `${frames} frames · ${duration.toFixed(2)}s · ${resolution.width}×${resolution.height} · ${fps} fps`;
   };
 
-  const rebuild = (): void => {
+  const rebuild = async (): Promise<void> => {
+    try {
+      // GLB assets are hash-verified and parsed before the synchronous build.
+      await preloadProjectAssets(projectState);
+    } catch (error) {
+      setStatus(`Asset error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error('[studio] preload failed:', error);
+      return;
+    }
     if (engine) {
       engine.dispose();
       engine = null;
@@ -281,6 +323,23 @@ export async function bootStudio(options: StudioOptions): Promise<void> {
     setStatus('Lighting preset applied');
   });
 
+  el<HTMLSelectElement>('#character').addEventListener('change', (event) => {
+    const characterId = (event.target as HTMLSelectElement).value;
+    const placement = projectState.scenes[0].characters[0];
+    if (!placement) return;
+    placement.characterId = characterId;
+    const clips = clipsForCharacter(characterId);
+    if (!clips.some((clip) => clip.id === placement.animation.clipId)) {
+      placement.animation.clipId = clips[0].id;
+    }
+    const clipSelect = el<HTMLSelectElement>('#clip');
+    clipSelect.innerHTML = clips
+      .map((clip) => option(clip.id, clip.label, clip.id === placement.animation.clipId))
+      .join('');
+    rebuild();
+    setStatus(`Cast → ${characterId}`);
+  });
+
   el<HTMLSelectElement>('#clip').addEventListener('change', (event) => {
     const clipId = (event.target as HTMLSelectElement).value;
     projectState.scenes[0].characters.forEach((character) => {
@@ -288,6 +347,36 @@ export async function bootStudio(options: StudioOptions): Promise<void> {
     });
     rebuild();
     setStatus(`Animation → ${clipId}`);
+  });
+
+  el<HTMLButtonElement>('#apply-dialogue').addEventListener('click', () => {
+    const text = el<HTMLInputElement>('#dialogue').value.trim();
+    const placement = projectState.scenes[0].characters[0];
+    if (!placement) return;
+    if (!text) {
+      delete placement.expression?.dialogue;
+      rebuild();
+      setStatus('Dialogue cleared');
+      return;
+    }
+    placement.expression = {
+      ...(placement.expression ?? {}),
+      emotion: placement.expression?.emotion ?? 'happy',
+      dialogue: { text, from: 0.2 }
+    };
+    rebuild();
+    setStatus(`Lip-sync → "${text}"`);
+  });
+
+  el<HTMLButtonElement>('#clear-dialogue').addEventListener('click', () => {
+    const placement = projectState.scenes[0].characters[0];
+    if (placement?.expression) {
+      delete placement.expression.dialogue;
+      delete placement.expression.speaking;
+    }
+    el<HTMLInputElement>('#dialogue').value = '';
+    rebuild();
+    setStatus('Dialogue cleared');
   });
 
   el<HTMLButtonElement>('#export').addEventListener('click', () => {
