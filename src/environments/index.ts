@@ -45,8 +45,8 @@ function buildClouds(seed: string, parent: THREE.Group): THREE.Object3D[] {
       puff.castShadow = false;
       cloud.add(puff);
     }
-    cloud.position.set(random.range(-20, 20), random.range(5.2, 7.4), random.range(-26, -16));
-    cloud.scale.setScalar(random.range(1.1, 1.9));
+    cloud.position.set(random.range(-24, 24), random.range(6.6, 8.4), random.range(-40, -26));
+    cloud.scale.setScalar(random.range(1.2, 1.8));
     cloud.userData.speed = random.range(0.12, 0.3);
     cloud.userData.startX = cloud.position.x;
     parent.add(cloud);
