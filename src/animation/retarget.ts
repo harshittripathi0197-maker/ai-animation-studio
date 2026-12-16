@@ -109,15 +109,23 @@ export function retargetClip(
 
 /** Standard humanoid map used by the bundled CesiumMan demo character. */
 export const CESIUM_MAN_BONE_MAP: BoneMap = {
+  hips: 'Skeleton_torso_joint_1',
   spine: 'Skeleton_torso_joint_2',
   chest: 'torso_joint_3',
+  neck: 'Skeleton_neck_joint_1',
   head: 'Skeleton_neck_joint_2',
-  armL_upper: 'Skeleton_arm_joint_L__3_',
-  armL_fore: 'Skeleton_arm_joint_L__2_',
-  armR_upper: 'Skeleton_arm_joint_R__2_',
-  armR_fore: 'Skeleton_arm_joint_R__3_',
+  armL_upper: 'Skeleton_arm_joint_L__4_',
+  armL_fore: 'Skeleton_arm_joint_L__3_',
+  handL: 'Skeleton_arm_joint_L__2_',
+  armR_upper: 'Skeleton_arm_joint_R',
+  armR_fore: 'Skeleton_arm_joint_R__2_',
+  handR: 'Skeleton_arm_joint_R__3_',
   legL_upper: 'leg_joint_L_1',
-  legR_upper: 'leg_joint_R_1'
+  legL_lower: 'leg_joint_L_2',
+  footL: 'leg_joint_L_3',
+  legR_upper: 'leg_joint_R_1',
+  legR_lower: 'leg_joint_R_2',
+  footR: 'leg_joint_R_3'
 };
 
 export const CANONICAL_JOINTS = [

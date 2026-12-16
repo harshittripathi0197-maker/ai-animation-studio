@@ -6,6 +6,7 @@ import { buildCharacter } from '../src/characters/rig';
 import { buildManifest, getManifest } from '../src/characters/dna';
 import {
   CANONICAL_JOINTS,
+  CESIUM_MAN_BONE_MAP,
   captureRestPose,
   retargetClip,
   type BoneMap
@@ -193,6 +194,29 @@ describe('retargeting', () => {
     expect(Array.from(first.tracks[0].values as Float32Array)).toEqual(
       Array.from(second.tracks[0].values as Float32Array)
     );
+  });
+
+  it('maps CesiumMan shoulders, elbows and hands — not elbows and wrists', () => {
+    const map = getManifest('cesium').model.boneMap!;
+    expect(map).toEqual(CESIUM_MAN_BONE_MAP);
+    expect(new Set(Object.values(map)).size).toBe(Object.values(map).length);
+    expect(map.armR_upper).toBe('Skeleton_arm_joint_R');
+    expect(map.armR_fore).toBe('Skeleton_arm_joint_R__2_');
+    expect(map.handR).toBe('Skeleton_arm_joint_R__3_');
+    expect(map.armL_upper).toBe('Skeleton_arm_joint_L__4_');
+    for (const joint of [
+      'hips',
+      'spine',
+      'chest',
+      'neck',
+      'head',
+      'handL',
+      'handR',
+      'legL_lower',
+      'footR'
+    ]) {
+      expect(map[joint], `missing mapping for ${joint}`).toBeTruthy();
+    }
   });
 
   it('exposes a canonical joint list shared by every procedural rig', () => {
