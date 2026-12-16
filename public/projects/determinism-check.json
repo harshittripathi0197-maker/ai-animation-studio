@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "determinism-check",
+  "title": "Determinism Check",
+  "description": "Twelve-frame project used to prove that two independent cloud renders of the same commit produce byte-identical frames.",
+  "fps": 24,
+  "scenes": [
+    {
+      "id": "check",
+      "duration": 0.5,
+      "environment": { "id": "garden", "seed": 12 },
+      "lighting": { "preset": "nursery" },
+      "characters": [
+        {
+          "characterId": "pip",
+          "position": [0, 0, 0.4],
+          "animation": { "clipId": "dance", "speed": 1, "loop": true },
+          "expression": { "emotion": "happy" }
+        }
+      ],
+      "props": [{ "propId": "toyBall", "position": [1.15, 0, 0.95] }],
+      "camera": [
+        {
+          "kind": "dolly",
+          "start": 0,
+          "duration": 0.5,
+          "from": { "position": [0.4, 1.9, 5.2], "target": [0, 1.05, 0.3], "fov": 38 },
+          "to": { "position": [0.5, 1.8, 4.9], "target": [0, 1.05, 0.3], "fov": 38 },
+          "easing": "linear"
+        }
+      ]
+    }
+  ],
+  "meta": { "generator": "manual@1", "seed": 12 }
+}
