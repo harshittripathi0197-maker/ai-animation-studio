@@ -17,7 +17,7 @@ export type LightingPresetId =
   | 'cinematic'
   | 'fantasy';
 
-export type EnvironmentId = 'garden' | 'room' | 'meadow';
+export type EnvironmentId = 'garden' | 'meadow' | 'room' | 'forest' | 'beach' | 'city';
 
 export type CameraShotName = 'establishing' | 'wide' | 'medium' | 'close';
 
@@ -28,7 +28,8 @@ export type CameraMoveKind =
   | 'tilt'
   | 'zoom'
   | 'orbit'
-  | 'track';
+  | 'track'
+  | 'whipPan';
 
 export type EasingName = 'linear' | 'smooth' | 'easeIn' | 'easeOut';
 

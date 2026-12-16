@@ -23,7 +23,7 @@ Acceptance criteria:
 4. Animation state machine with idle/walk/talk layers blended by weight, still deterministic per frame.
 5. Same character identity hash across three different scenes, proven by a screenshot comparison test.
 
-## Phase 3 — Environments, camera and visual quality
+## Phase 3 — Environments, camera and visual quality (in progress)
 
 1. At least six reusable environment templates with lighting presets.
 2. Prop library with instancing and placement rules.

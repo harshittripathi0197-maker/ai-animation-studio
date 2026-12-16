@@ -92,6 +92,32 @@ function proceduralMove(move: CameraMove, eased: number, fallback: CameraShot): 
     position.copy(target).add(offset.normalize().multiplyScalar(distance));
   }
 
+  if (move.kind === 'track') {
+    // Camera follows the shot's position, leading slightly
+    const lead = eased * 0.3;
+    const leadPos = new THREE.Vector3(
+      shot.position[0] + (move.from?.position?.[0] ?? 0) * lead,
+      shot.position[1],
+      shot.position[2] + (move.from?.position?.[2] ?? 0) * lead
+    );
+    position.copy(leadPos);
+  }
+
+  if (move.kind === 'whipPan') {
+    // Rapid swing from one side to the other
+    const swingTotal = Math.PI / 2;
+    const t = eased; // 0 to 1 over the clip duration
+    const swing = swingTotal * Math.sin(t * Math.PI); // sine curve for smooth whip
+    const offset = position.clone().sub(target);
+    const horizontalOffset = offset.x * Math.cos(swing) + offset.z * Math.sin(swing);
+    const depthOffset = -offset.x * Math.sin(swing) + offset.z * Math.cos(swing);
+    position.set(
+      target.x + horizontalOffset,
+      target.y,
+      target.z + depthOffset
+    );
+  }
+
   return {
     position,
     target,

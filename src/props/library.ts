@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PropPlacement } from '../types';
 
-type PropId = 'toyBall' | 'chair' | 'table' | 'bookStack' | 'flowerPot' | 'kite';
+type PropId = 'toyBall' | 'chair' | 'table' | 'bookStack' | 'flowerPot' | 'kite' | 'bench' | 'lantern';
 
 function material(color: string | THREE.Color, roughness = 0.7): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
@@ -108,6 +108,33 @@ const builders: Record<PropId, (tint?: string) => THREE.Group> = {
     const string = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.6, 4), material('#e8e8e8'));
     string.position.y = 0.02;
     group.add(string);
+    return group;
+  },
+  bench: (tint) => {
+    const group = new THREE.Group();
+    const wood = material(tint ?? '#7f8c8d');
+    const seat = mesh(new THREE.BoxGeometry(0.4, 0.05, 0.3), wood);
+    seat.position.y = 0.3;
+    group.add(seat);
+    const legGeo = new THREE.BoxGeometry(0.05, 0.24, 0.05);
+    for (const x of [-0.18, 0.18]) {
+      for (const z of [-0.18, 0.18]) {
+        const leg = mesh(legGeo, wood);
+        leg.position.set(x, 0.12, z);
+        group.add(leg);
+      }
+    }
+    return group;
+  },
+  lantern: (tint) => {
+    const group = new THREE.Group();
+    const torchMaterial = material(tint ?? '#f39c12', 0.7);
+    const torch = mesh(new THREE.SphereGeometry(0.15, 12, 12), torchMaterial);
+    torch.position.y = 0.3;
+    group.add(torch);
+    const pole = mesh(new THREE.CylinderGeometry(0.02, 0.04, 1.5, 8), torchMaterial);
+    pole.position.y = 0.75;
+    group.add(pole);
     return group;
   }
 };

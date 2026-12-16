@@ -272,7 +272,186 @@ export function buildEnvironment(id: string, seed: string): EnvironmentInstance 
       return buildMeadow(seed);
     case 'room':
       return buildRoom(seed);
+    case 'forest':
+      return buildForest(seed);
+    case 'beach':
+      return buildBeach(seed);
+    case 'city':
+      return buildCity(seed);
     default:
       throw new Error(`Unknown environment "${id}"`);
   }
+}
+function buildForest(seed: string): EnvironmentInstance {
+  const group = new THREE.Group();
+  group.name = 'environment:forest';
+  const random = new RandomStream(`forest:${seed}`);
+
+  const groundMaterial = standard('#2c3e50', 0.9);
+  const ground = addMesh(group, new THREE.CircleGeometry(30, 50), groundMaterial);
+  ground.rotation.x = -Math.PI / 2;
+  ground.castShadow = false;
+
+  // Ferns.
+  const fernMaterial = standard('#2ecc71', 0.95);
+  for (let i = 0; i < 40; i++) {
+    const fern = new THREE.Group();
+    const trunk = addMesh(fern, new THREE.CylinderGeometry(0.08, 0.16, 0.8, 8), fernMaterial, [0, 0.4, 0]);
+    trunk.scale.y = random.range(0.7, 1.3);
+    const canopy = addMesh(fern, new THREE.SphereGeometry(random.range(0.5, 1), 12, 10), fernMaterial);
+    canopy.position.set(0, 0.8 + random.range(-0.1, 0.1), 0);
+    fern.position.set(random.range(-20, 20), 0, random.range(-20, 20));
+    fern.rotation.y = random.range(0, Math.PI * 2);
+    group.add(fern);
+  }
+
+  // Mossy stones.
+  const stoneMaterial = standard('#7f8c8d', 0.85);
+  for (let i = 0; i < 15; i++) {
+    const stone = addMesh(group, new THREE.SphereGeometry(random.range(0.5, 1.2), 16, 12), stoneMaterial);
+    stone.position.set(random.range(-15, 15), 0.05, random.range(-15, 15));
+    stone.rotation.x = random.range(-0.3, 0.3);
+    stone.rotation.z = random.range(-0.3, 0.3);
+  }
+
+  // Pine trees.
+  const pineTrunkMaterial = standard('#6b5b3a', 0.9);
+  const pineCanopyMaterial = standard('#1e5f35', 0.8);
+  for (let i = 0; i < 12; i++) {
+    const tree = new THREE.Group();
+    const trunk = addMesh(tree, new THREE.CylinderGeometry(0.15, 0.25, 2 + random.range(0, 3), 6, 8), pineTrunkMaterial);
+    trunk.position.y = 1;
+    const canopy = addMesh(tree, new THREE.SphereGeometry(0.6 + random.range(0, 0.5), 14, 12), pineCanopyMaterial);
+    canopy.position.set(0, 1.8 + random.range(-0.1, 0.1), 0);
+    const angle = (i / 12) * Math.PI * 2;
+    const radius = random.range(6, 18);
+    tree.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius - 5);
+    tree.rotation.y = random.range(0, Math.PI * 2);
+    group.add(tree);
+  }
+
+  // Sun filter (soft orange tint).
+  const tint = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffeaa7'), roughness: 0.95 });
+  const sunFilter = addMesh(group, new THREE.SphereGeometry(1, 24, 16), tint, [0, 2, -10]);
+  sunFilter.scale.set(12, 4, 8);
+  sunFilter.castShadow = false;
+
+  const update = () => {
+    // Slow drifting clouds or mist could go here
+  };
+
+  return { group, update };
+}
+
+function buildBeach(seed: string): EnvironmentInstance {
+  const group = new THREE.Group();
+  group.name = 'environment:beach';
+  const random = new RandomStream(`beach:${seed}`);
+
+  // Sand.
+  const sandMaterial = standard('#f5f0e1', 0.95);
+  const sand = addMesh(group, new THREE.PlaneGeometry(40, 30), sandMaterial);
+  sand.position.y = -0.01;
+  sand.rotation.x = -Math.PI / 2;
+  sand.castShadow = false;
+
+  // Waves.
+  const waveMaterial = standard('#5d6d7e', 0.9);
+  for (let i = 0; i < 8; i++) {
+    const waveHeight = random.range(0.1, 0.4);
+    const wave = addMesh(group, new THREE.BoxGeometry(random.range(3, 8), waveHeight, random.range(0.5, 2)), waveMaterial);
+    wave.position.set(random.range(-15, 15), waveHeight / 2, -12 + i * 2);
+    wave.rotation.z = random.range(-0.3, 0.3);
+  }
+
+  // Palm trees (simplified).
+  const palmTrunkMaterial = standard('#8b5a2b', 0.9);
+  const palmCanopyMaterial = standard('#2ecc71', 0.7);
+  for (let i = 0; i < 6; i++) {
+    const tree = new THREE.Group();
+    const trunk = addMesh(tree, new THREE.CylinderGeometry(0.1, 0.2, 3 + random.range(0, 2), 8, 6), palmTrunkMaterial);
+    trunk.position.y = 1.5;
+    const canopy = addMesh(tree, new THREE.SphereGeometry(0.8, 12, 10), palmCanopyMaterial);
+    canopy.position.set(0, 2.2, 0);
+    const angle = (i / 6) * Math.PI * 2;
+    const radius = random.range(5, 15);
+    tree.position.set(Math.cos(angle) * radius + random.range(-2, 2), 0, Math.sin(angle) * radius + random.range(-2, 2) - 8);
+    tree.rotation.y = random.range(0, Math.PI * 2);
+    group.add(tree);
+  }
+
+  // Driftwood.
+  const driftwoodMaterial = standard('#bdc3c7', 0.9);
+  for (let i = 0; i < 5; i++) {
+    const dw = addMesh(group, new THREE.BoxGeometry(random.range(0.5, 1.5), random.range(0.1, 0.3), random.range(0.5, 1.5)), driftwoodMaterial);
+    dw.position.set(random.range(-12, 12), 0.05, -8 + i * 1.5);
+    dw.rotation.z = random.range(-0.5, 0.5);
+  }
+
+  // Sun - bright and low.
+  const sunMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f96969') });
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 16), sunMaterial);
+  sun.position.set(-10, 4, -15);
+  group.add(sun);
+
+  const update = () => {
+    // Ocean gently lapping
+  };
+
+  return { group, update };
+}
+
+function buildCity(seed: string): EnvironmentInstance {
+  const group = new THREE.Group();
+  group.name = 'environment:city';
+  const random = new RandomStream(`city:${seed}`);
+
+  // Road.
+  const roadMaterial = standard('#2c3e50', 0.9);
+  const road = addMesh(group, new THREE.PlaneGeometry(40, 8), roadMaterial);
+  road.position.y = -0.02;
+  road.rotation.x = -Math.PI / 2;
+  road.castShadow = false;
+
+  // Buildings.
+  const wallMaterials = [
+    standard('#34495e', 0.9),
+    standard('#2c3e50', 0.85),
+    standard('#5d6d7e', 0.9),
+    standard('#9b59b6', 0.85)
+  ];
+  for (let i = 0; i < 20; i++) {
+    const width = random.range(4, 10);
+    const height = random.range(8, 20);
+    const depth = random.range(3, 6);
+    const wallMat = random.pick(wallMaterials);
+    const building = addMesh(group, new THREE.BoxGeometry(width, height, depth), wallMat);
+    const x = random.range(-15, 15);
+    const z = random.range(-15, 15) - 12;
+    building.position.set(x, height / 2, z);
+    building.rotation.y = random.range(-Math.PI / 4, Math.PI / 4);
+  }
+
+  // Windows (as decorative meshes).
+  const windowMat = standard('#ecf0f1', 0.9);
+  for (let i = 0; i < 60; i++) {
+    const wx = random.range(-14, 14);
+    const wz = random.range(-14, 14) - 12;
+    const window = addMesh(group, new THREE.BoxGeometry(0.3, 0.5, 0.05), windowMat);
+    window.position.set(wx, 0.75, wz);
+  }
+
+  // Street lamp.
+  const lampBaseMaterial = standard('#c0392b', 0.9);
+  const lampShadeMaterial = standard('#f1c40f', 0.5);
+  const lamp = addMesh(group, new THREE.SphereGeometry(0.2, 12, 12), lampBaseMaterial, [0, 0, -12]);
+  lamp.position.y = 6;
+  const shade = addMesh(group, new THREE.SphereGeometry(0.4, 12, 12), lampShadeMaterial, [0, 5.5, -12]);
+  shade.scale.y = 0.4;
+
+  const update = () => {
+    // City lights could pulse here
+  };
+
+  return { group, update };
 }
