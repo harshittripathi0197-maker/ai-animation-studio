@@ -10,6 +10,10 @@ An AI-controlled 3D animation studio built on **Three.js**, controlled from a ph
 - Cross-run determinism (12 frames, byte-identical): [run A](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49769631512) · [run B](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49769656433)
 - Full Phase 1 report: [`docs/PHASE1-REPORT.md`](docs/PHASE1-REPORT.md)
 
+<img src="docs/media/phase1-preview.png" alt="Pip dancing in the garden — 1280×720 cloud render" width="720" />
+
+[`docs/media/phase1-preview.mp4`](docs/media/phase1-preview.mp4) — the 5-second, 120-frame, 720p render produced by GitHub Actions.
+
 ---
 
 ## What is actually working

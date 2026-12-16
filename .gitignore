@@ -16,3 +16,4 @@ playwright-report/
 *.webm
 render-report.json
 webgl-report.json
+!docs/media/*.mp4
