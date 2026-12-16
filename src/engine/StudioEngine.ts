@@ -241,6 +241,10 @@ export class StudioEngine {
     const previousClear = new THREE.Color();
     this.renderer.getClearColor(previousClear);
     const previousClearAlpha = this.renderer.getClearAlpha();
+    // Exposure is per-lighting-preset; a matte must not depend on the scene's
+    // look, or the same pose hashes differently in a dim room.
+    const previousToneMapping = this.renderer.toneMapping;
+    const previousExposure = this.renderer.toneMappingExposure;
 
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
@@ -249,6 +253,8 @@ export class StudioEngine {
     this.scene.overrideMaterial = white;
     this.camera.layers.set(1);
     this.renderer.setClearColor(0x000000, 1);
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.render(this.scene, this.camera);
     const dataUrl = this.renderer.domElement.toDataURL('image/png');
 
@@ -257,6 +263,8 @@ export class StudioEngine {
     this.scene.overrideMaterial = previousOverride;
     this.camera.layers.mask = previousLayers;
     this.renderer.setClearColor(previousClear, previousClearAlpha);
+    this.renderer.toneMapping = previousToneMapping;
+    this.renderer.toneMappingExposure = previousExposure;
     white.dispose();
 
     return dataUrl;
