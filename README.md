@@ -2,7 +2,13 @@
 
 An AI-controlled 3D animation studio built on **Three.js**, controlled from a phone, with **deterministic frame rendering on GitHub Actions** and MP4 delivery through workflow artifacts.
 
-> **Status: Phase 1 complete.** A five-second, 120-frame, 640×360 nursery scene renders from the cloud pipeline and validates as a playable H.264 MP4. Later phases (GLB characters, broader environment/prop libraries, LLM director, full mobile production panel) are scaffolded but not claimed as finished.
+> **Status: Phase 1 complete.** A five-second, 120-frame nursery scene renders from the cloud pipeline and validates as a playable H.264 MP4 — and two independent cloud renders of the same commit produce **byte-identical frames**. Later phases (GLB characters, broader environment/prop libraries, LLM director, full mobile production panel) are scaffolded but not claimed as finished.
+
+**Verified runs**
+
+- Preview 640×360: [run 49768790297](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49768790297) · Standard 1280×720: [run 49768814311](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49768814311)
+- Cross-run determinism (12 frames, byte-identical): [run A](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49769631512) · [run B](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49769656433)
+- Full Phase 1 report: [`docs/PHASE1-REPORT.md`](docs/PHASE1-REPORT.md)
 
 ---
 
