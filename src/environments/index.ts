@@ -45,7 +45,8 @@ function buildClouds(seed: string, parent: THREE.Group): THREE.Object3D[] {
       puff.castShadow = false;
       cloud.add(puff);
     }
-    cloud.position.set(random.range(-18, 18), random.range(7, 12), random.range(-16, -4));
+    cloud.position.set(random.range(-20, 20), random.range(5.2, 7.4), random.range(-26, -16));
+    cloud.scale.setScalar(random.range(1.1, 1.9));
     cloud.userData.speed = random.range(0.12, 0.3);
     cloud.userData.startX = cloud.position.x;
     parent.add(cloud);
@@ -163,8 +164,8 @@ function buildGarden(seed: string): EnvironmentInstance {
 
   // Sun disc (emissive so it stays bright regardless of exposure).
   const sunMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3b0') });
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 16), sunMaterial);
-  sun.position.set(-11, 11.5, -22);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 16), sunMaterial);
+  sun.position.set(-13, 7.6, -32);
   group.add(sun);
 
   const clouds = buildClouds(seed, group);

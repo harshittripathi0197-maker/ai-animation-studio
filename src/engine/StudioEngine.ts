@@ -230,7 +230,7 @@ export class StudioEngine {
 }
 
 export const DEFAULT_QUALITY: Record<'preview' | 'standard' | 'high', QualitySettings> = {
-  preview: { shadows: false, antialias: false, pixelRatio: 1, shadowMapSize: 512 },
+  preview: { shadows: true, antialias: false, pixelRatio: 1, shadowMapSize: 512 },
   standard: { shadows: true, antialias: true, pixelRatio: 1, shadowMapSize: 1024 },
   high: { shadows: true, antialias: true, pixelRatio: 1, shadowMapSize: 2048 }
 };

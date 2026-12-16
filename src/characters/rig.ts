@@ -100,8 +100,8 @@ export class FaceRig {
     const talk = options.talking ? 0.5 + 0.5 * Math.sin(t * 13.2) : 0;
     const smile = options.emotion === 'happy' ? 1 : options.emotion === 'sad' ? -1 : 0;
     const open = options.emotion === 'surprised' ? 0.75 : talk * 0.8;
-    this.mouth.scale.set(1 + Math.abs(smile) * 0.25, 0.32 + open * 1.5, 1);
-    this.mouth.position.y = -0.135 + smile * 0.006;
+    this.mouth.scale.set(1 + Math.abs(smile) * 0.25, 0.32 + open * 0.9, 1);
+    this.mouth.position.y = -0.112 + smile * 0.006;
     this.mouth.rotation.z = smile * 0.02;
     this.mouthInner.scale.copy(this.mouth.scale).multiplyScalar(0.62);
     this.mouthInner.position.copy(this.mouth.position);
@@ -385,7 +385,7 @@ function buildFace(
 
     const browGeo = cached(`brow:${headRadius}`, () => new THREE.BoxGeometry(headRadius * 0.24, headRadius * 0.055, headRadius * 0.06));
     const brow = new THREE.Mesh(browGeo, materials.eyeDark);
-    brow.position.set(side * headRadius * 0.34, headRadius * 0.34, headRadius * 0.82);
+    brow.position.set(side * headRadius * 0.34, headRadius * 0.26, headRadius * 0.9);
     brow.rotation.z = side * -0.08;
     head.add(prepareMesh(brow, materials.eyeDark, false));
     brows.push(brow);
@@ -398,7 +398,7 @@ function buildFace(
 
   const mouthGeo = cached(`mouth:${headRadius}`, () => new THREE.SphereGeometry(headRadius * 0.2, 18, 12));
   const mouth = new THREE.Mesh(mouthGeo, materials.mouthMaterial);
-  mouth.position.set(0, -headRadius * 0.4, headRadius * 0.86);
+  mouth.position.set(0, -headRadius * 0.33, headRadius * 0.86);
   mouth.scale.set(0.9, 0.3, 0.35);
   head.add(prepareMesh(mouth, materials.mouthMaterial, false));
 
@@ -455,8 +455,8 @@ function buildHair(
     }
     const fringeGeo = cached(`fringe:${headRadius}`, () => new THREE.SphereGeometry(headRadius * 0.5, 18, 12));
     const fringe = new THREE.Mesh(fringeGeo, hairMaterial);
-    fringe.position.set(0, headRadius * 0.44, headRadius * 0.72);
-    fringe.scale.set(1.5, 0.5, 0.5);
+    fringe.position.set(0, headRadius * 0.5, headRadius * 0.7);
+    fringe.scale.set(1.4, 0.42, 0.38);
     head.add(prepareMesh(fringe, hairMaterial));
   }
 

@@ -179,6 +179,13 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Download WebGL verification report
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: webgl-report
+          path: out
+
       - name: Encode MP4
         run: |
           mkdir -p out
