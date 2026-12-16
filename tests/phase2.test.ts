@@ -7,6 +7,7 @@ import { buildManifest, getManifest } from '../src/characters/dna';
 import {
   CANONICAL_JOINTS,
   CESIUM_MAN_BONE_MAP,
+  captureMappedRest,
   captureRestPose,
   retargetClip,
   type BoneMap
@@ -21,20 +22,6 @@ import type { ProjectSpec } from '../src/types';
 
 function project(name: string): ProjectSpec {
   return JSON.parse(readFileSync(`public/projects/${name}.json`, 'utf8')) as ProjectSpec;
-}
-
-/** Capture rest rotations under canonical names, like the GLB builder does. */
-function captureMappedRest(root: THREE.Object3D, boneMap: BoneMap) {
-  root.updateMatrixWorld(true);
-  const local = new Map<string, THREE.Quaternion>();
-  const world = new Map<string, THREE.Quaternion>();
-  for (const [canonical, boneName] of Object.entries(boneMap)) {
-    const bone = root.getObjectByName(boneName);
-    if (!bone) throw new Error(`missing test bone ${boneName}`);
-    local.set(canonical, bone.quaternion.clone());
-    world.set(canonical, bone.getWorldQuaternion(new THREE.Quaternion()));
-  }
-  return { local, world };
 }
 
 function findMorphedMesh(root: THREE.Object3D, morphName: string): THREE.Mesh {
@@ -119,7 +106,13 @@ describe('morph-target face', () => {
 });
 
 describe('retargeting', () => {
-  function twoBoneRig(nameA: string, nameB: string, rotationA?: THREE.Euler, rotationB?: THREE.Euler) {
+  function twoBoneRig(
+    nameA: string,
+    nameB: string,
+    rotationA?: THREE.Euler,
+    rotationB?: THREE.Euler,
+    childPosition: [number, number, number] = [0, 1, 0]
+  ) {
     const root = new THREE.Object3D();
     const a = new THREE.Object3D();
     a.name = nameA;
@@ -127,7 +120,7 @@ describe('retargeting', () => {
     root.add(a);
     const b = new THREE.Object3D();
     b.name = nameB;
-    b.position.y = 1;
+    b.position.set(...childPosition);
     if (rotationB) b.quaternion.setFromEuler(rotationB);
     a.add(b);
     root.updateMatrixWorld(true);
@@ -136,10 +129,12 @@ describe('retargeting', () => {
 
   it('preserves the world-space rotation delta on a differently oriented skeleton', () => {
     const source = twoBoneRig('A', 'B');
+    // Twist about the bone's own axis: the limb still points +Y, so direction
+    // alignment is the identity and the world-space delta must match exactly.
     const target = twoBoneRig(
       'tA',
       'tB',
-      new THREE.Euler(0, 0, 1.2, 'XYZ'),
+      new THREE.Euler(0, 1.2, 0, 'XYZ'),
       new THREE.Euler(0.35, 0.15, -0.4, 'XYZ')
     );
 
@@ -176,6 +171,42 @@ describe('retargeting', () => {
 
     // Rest is not the output — the clip actually moved the joint.
     expect(actualWorld.angleTo(targetRest.world.get('A')!)).toBeGreaterThan(0.9);
+  });
+
+  it('aims the limb where the source limb points when rest poses differ', () => {
+    // Source child points +Y (arm down); target child points +X (A-pose out).
+    const source = twoBoneRig('A', 'B');
+    const target = twoBoneRig('tA', 'tB', undefined, undefined, [1, 0, 0]);
+    const sourceRest = captureRestPose(source.root, ['A', 'B']);
+    const targetRest = captureMappedRest(target.root, { A: 'tA', B: 'tB' });
+
+    // Rotate the source limb +90° about Z: its direction goes from +Y to -X.
+    const key = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2, 'XYZ'));
+    const clip = new THREE.AnimationClip('aim', 1, [
+      new THREE.QuaternionKeyframeTrack('A.quaternion', [0, 1], [
+        ...new THREE.Quaternion().toArray(),
+        ...key.toArray()
+      ])
+    ]);
+
+    const retargeted = retargetClip(clip, {
+      boneMap: { A: 'tA' },
+      sourceRest,
+      targetRest
+    });
+    const values = retargeted.tracks[0].values as Float32Array;
+    target.a.quaternion.fromArray(values, 4).normalize();
+    target.root.updateMatrixWorld(true);
+
+    // The target rest pointed +X; after the +90° source swing it must point +Y,
+    // which is where the aligned source direction ends up.
+    const direction = target.b
+      .getWorldPosition(new THREE.Vector3())
+      .sub(target.a.getWorldPosition(new THREE.Vector3()))
+      .normalize();
+    expect(direction.x).toBeCloseTo(0, 4);
+    expect(direction.y).toBeCloseTo(1, 4);
+    expect(direction.z).toBeCloseTo(0, 4);
   });
 
   it('is deterministic and drops bones missing from the map', () => {

@@ -7,6 +7,7 @@ import { requireLoadedGlb } from '../assets/glb';
 import { CLIP_DEFINITIONS, getClip } from '../animation/clips';
 import {
   CANONICAL_JOINTS,
+  captureMappedRest,
   captureRestPose,
   retargetClip,
   type RestPose
@@ -40,19 +41,6 @@ function canonicalSourceRest(): RestPose {
     sourceRestCache = { rest: captureRestPose(rig.root, names) };
   }
   return sourceRestCache.rest;
-}
-
-function captureMappedRest(root: THREE.Object3D, boneMap: Record<string, string>): RestPose {
-  root.updateMatrixWorld(true);
-  const local = new Map<string, THREE.Quaternion>();
-  const world = new Map<string, THREE.Quaternion>();
-  for (const [canonical, boneName] of Object.entries(boneMap)) {
-    const bone = root.getObjectByName(boneName);
-    if (!bone) continue;
-    local.set(canonical, bone.quaternion.clone());
-    world.set(canonical, bone.getWorldQuaternion(new THREE.Quaternion()));
-  }
-  return { local, world };
 }
 
 function findClip(
