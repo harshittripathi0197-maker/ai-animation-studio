@@ -154,10 +154,10 @@ scenes:
    `Survey` layer fading in, proving both clip sources coexist.
 
 Cloud render (preview 640×360): run
-[49777848453](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49777848453)
-— 288/288 frames, H.264, 12.0 s, validated by ffprobe.
+[49782567999](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49777848453)
+— 288/288 frames, H.264, 12.0 s, validated by ffprobe; runs [49777848453](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49777848453) and [49782567999](https://github.com/harshittripathi0197-maker/ai-animation-studio/actions/runs/49782567999)
 
-Stills: `docs/media/phase2-*.png`; video: `docs/media/phase2-showcase.mp4`.
+Stills: `docs/media/phase2-*.png`; video: `docs/media/phase2-showcase.mp4`. Clockwise from top-left: frame 1.5s, 5.2s, 9.8s during Pip's garden speech, CesiumMan's wave, and Fox's walk.
 
 ## Verification summary
 
